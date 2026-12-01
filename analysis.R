@@ -5,8 +5,9 @@ if(!require(caret)) install.packages("caret", repos = "http://cran.us.r-project.
 if(!require(pROC)) install.packages("pROC", repos = "http://cran.us.r-project.org")
 if(!require(randomForest)) install.packages("randomForest", repos = "http://cran.us.r-project.org")
 
-# Read the data (relative path)
-stroke_data <- read.csv("healthcare-dataset-stroke-data.csv")
+# Read the data from GitHub
+data_url <- "https://raw.githubusercontent.com/salehsaad1010-s/stroke-prediction/main/healthcare-dataset-stroke-data.csv"
+stroke_data <- read.csv(data_url)
 
 # First look
 str(stroke_data)
