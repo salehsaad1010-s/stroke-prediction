@@ -1,0 +1,117 @@
+---
+title: "Stroke Prediction: Choose Your Own Project"
+author: "Saleh Saad"
+date: "November 29, 2026"
+output: pdf_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE)
+source("analysis.R", echo = FALSE)
+```
+
+# Introduction
+
+Stroke is one of the leading causes of death and disability worldwide, and identifying high-risk patients early can support prevention. In this project, I use a publicly available healthcare dataset from Kaggle that contains 5,110 patients, 10 predictor variables (such as age, hypertension, heart disease, average glucose level, BMI and smoking status) and a binary outcome indicating whether the patient had a stroke.
+
+The main challenge is class imbalance: only 249 patients (4.9%) had a stroke, so a model that predicts "no stroke" for everyone would reach about 95% accuracy while detecting no one at risk. For this reason, models are evaluated with AUC, sensitivity, specificity, precision and F1 rather than accuracy alone.
+
+I compare two models: logistic regression as a baseline and random forest as a more flexible alternative. The classification threshold for each model is chosen using cross-validation on the training set only, and the test set is used once for the final evaluation.
+
+# Methods
+
+This section describes the data, the cleaning steps, the exploratory analysis and the two models.
+
+## Data and cleaning
+
+The dataset contains 5,110 patients. The `bmi` column was stored as text and contained 201 missing values coded as "N/A"; these were converted to missing values and later imputed with the median BMI of the training set only, so that no information from the test set was used. The `id` column was removed because it is not a predictor, and one observation with gender "Other" was dropped because a single case cannot be learned reliably and could appear only in the test set. Categorical variables were converted to factors, and the outcome `stroke` was coded as a factor with levels "No" and "Yes". After cleaning, 5,109 patients remained.
+
+The data were split into a training set (80%, 4,087 patients) and a test set (20%, 1,022 patients) with stratified sampling, so that both sets keep the same proportion of stroke cases (about 4.9%). All modelling decisions, including tuning and threshold selection, were made on the training set; the test set was used once for the final evaluation.
+
+## Exploratory analysis
+
+Only the training set was used for exploration. Stroke cases are concentrated among older patients, with the density peaking around 75-80 years, while patients under 40 rarely had a stroke.
+
+```{r eda-age, fig.height=3}
+ggplot(train_set, aes(x = age, fill = stroke)) +
+  geom_density(alpha = 0.5) +
+  labs(title = "Age distribution by stroke status", x = "Age (years)", y = "Density")
+```
+
+The glucose distribution of stroke patients shows a second peak around 200-220, which is largely absent in non-stroke patients.
+
+```{r eda-glucose, fig.height=3}
+ggplot(train_set, aes(x = avg_glucose_level, fill = stroke)) +
+  geom_density(alpha = 0.5) +
+  labs(title = "Average glucose level by stroke status",
+       x = "Average glucose level", y = "Density")
+```
+
+Stroke rates were substantially higher among patients with heart disease (about 17%) or hypertension (about 13%) than among those without (about 4%).
+
+```{r eda-conditions, fig.height=3}
+train_set %>%
+  pivot_longer(c(hypertension, heart_disease),
+               names_to = "condition", values_to = "has_condition") %>%
+  group_by(condition, has_condition) %>%
+  summarise(stroke_rate = mean(stroke == "Yes"), .groups = "drop") %>%
+  ggplot(aes(x = has_condition, y = stroke_rate, fill = has_condition)) +
+  geom_col(show.legend = FALSE) +
+  facet_wrap(~ condition) +
+  scale_y_continuous(labels = scales::percent) +
+  labs(title = "Stroke rate by condition", x = "Has condition", y = "Stroke rate")
+```
+
+## Models
+
+Two models were fitted with the caret package, using 5-fold cross-validation on the training set and the area under the ROC curve (AUC) as the tuning metric.
+
+The first model is logistic regression, used as a baseline. The second is a random forest (300 trees), a more flexible model that can capture non-linear effects and interactions; its number of variables tried at each split (mtry) was tuned over 2, 3, 4 and 6.
+
+Because strokes are rare, the default probability threshold of 0.5 classifies almost every patient as "no stroke" (sensitivity of 0 for logistic regression). Therefore, for each model the threshold was chosen on the cross-validated predictions of the training set by maximizing Youden's J statistic (sensitivity + specificity - 1). The chosen threshold was then applied once to the test set.
+
+Models are compared on the test set using AUC, sensitivity (share of stroke cases detected), specificity, precision and F1 score.
+
+# Results
+
+```{r results-table}
+knitr::kable(results, caption = "Test-set performance of the two models")
+```
+
+Table 1 summarizes the performance of both models on the test set (1,022 patients, 50 of whom had a stroke). Logistic regression reached an AUC of 0.869 and random forest an AUC of 0.829. The cross-validated AUC on the training set shows the same order (0.828 versus 0.803), so the logistic model is slightly better at ranking patients by risk.
+
+With the thresholds chosen on the training set (0.048 and 0.052), both models detect most stroke cases: sensitivity is 0.88 for logistic regression and 0.86 for random forest, at the cost of specificity of about 0.70 and 0.72. Precision is low for both models (0.13 and 0.14): most patients flagged as high risk do not have a stroke. This is expected when only 4.9% of patients are positive. F1 scores are similar (0.227 and 0.236).
+
+```{r roc-plot, fig.height=3.5}
+roc_glm_test <- roc(test_set$stroke, prob_glm, levels = c("No", "Yes"), direction = "<")
+roc_rf_test  <- roc(test_set$stroke, prob_rf,  levels = c("No", "Yes"), direction = "<")
+ggroc(list("Logistic regression" = roc_glm_test, "Random forest" = roc_rf_test)) +
+  labs(title = "ROC curves on the test set",
+       x = "Specificity", y = "Sensitivity", colour = "Model")
+```
+
+The differences between the two models in sensitivity, specificity and F1 are small. Since the test set contains only about 50 stroke cases, a difference of one or two patients changes sensitivity by 2 to 4 percentage points, so these differences should not be over-interpreted. The more  flexible random forest did not improve on the simpler logistic regression, which suggests that the main relationships in these data (age, glucose level, hypertension and heart disease) are largely monotonic and well captured by a linear model on the log-odds scale.
+
+# Conclusion
+
+I built and compared two models for predicting stroke from patient characteristics in a highly imbalanced dataset (4.9% positive cases). With the classification threshold chosen by cross-validation on the training set, both logistic regression and random forest detected most stroke cases in the test set (sensitivity of 0.88 and 0.86), with an AUC of 0.869 and 0.829 respectively. The simpler logistic regression performed at least as well as the random forest, so it is the model I would prefer here because it is also easier to interpret.
+
+## Limitations
+
+The test set contains only about 50 stroke cases, so the reported metrics are uncertain and the small differences between the models are not conclusive. Results come from a single train/test split. Precision is low (about 13%), so the models are suited to screening for further examination, not to diagnosis. Smoking status is unknown for many patients, BMI was imputed with the median, and the data are observational and from a single source, with no external validation.
+ 
+## Future work
+
+Possible improvements include handling the imbalance during training (class weights or resampling), trying gradient boosting models such as xgboost, using repeated cross-validation to obtain more stable estimates, calibrating predicted probabilities, and selecting the threshold with a cost that reflects the clinical price of a missed stroke compared with a false alarm.
+
+# Acknowledgements
+
+I used Claude (an AI assistant by Anthropic) as a tutor during this project: it explained concepts, reviewed my code and report drafts, and suggested corrections. I ran the analysis and I am responsible for the content of this report.
+
+# References
+
+- Kaggle. Stroke Prediction Dataset (file: healthcare-dataset-stroke-data.csv). https://www.kaggle.com/datasets/fedesoriano/stroke-prediction-dataset
+- Irizarry, R. A. Introduction to Data Science: Data Analysis and Prediction Algorithms with R. https://rafalab.dfci.harvard.edu/dsbook/
+- Kuhn, M. caret: Classification and Regression Training. R package.
+- Robin, X. et al. pROC: an open-source package for R and S+ to analyze and compare ROC curves. BMC Bioinformatics, 2011.
+- Liaw, A. and Wiener, M. Classification and Regression by randomForest. R News, 2002.
