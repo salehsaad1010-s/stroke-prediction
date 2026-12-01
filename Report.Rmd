@@ -18,6 +18,8 @@ The main challenge is class imbalance: only 249 patients (4.9%) had a stroke, so
 
 I compare two models: logistic regression as a baseline and random forest as a more flexible alternative. The classification threshold for each model is chosen using cross-validation on the training set only, and the test set is used once for the final evaluation.
 
+The predictors are gender, age, hypertension (0/1), heart disease (0/1), marital status, work type, residence type (urban/rural), average glucose level, body mass index (BMI) and smoking status. The key steps of the project are: cleaning the data, exploring it with plots, splitting it into training and test sets, fitting a logistic regression and a random forest, choosing a classification threshold on the training set, and comparing the two models on the test set.
+
 # Methods
 
 This section describes the data, the cleaning steps, the exploratory analysis and the two models.
@@ -27,6 +29,8 @@ This section describes the data, the cleaning steps, the exploratory analysis an
 The dataset contains 5,110 patients. The `bmi` column was stored as text and contained 201 missing values coded as "N/A"; these were converted to missing values and later imputed with the median BMI of the training set only, so that no information from the test set was used. The `id` column was removed because it is not a predictor, and one observation with gender "Other" was dropped because a single case cannot be learned reliably and could appear only in the test set. Categorical variables were converted to factors, and the outcome `stroke` was coded as a factor with levels "No" and "Yes". After cleaning, 5,109 patients remained.
 
 The data were split into a training set (80%, 4,087 patients) and a test set (20%, 1,022 patients) with stratified sampling, so that both sets keep the same proportion of stroke cases (about 4.9%). All modelling decisions, including tuning and threshold selection, were made on the training set; the test set was used once for the final evaluation.
+
+An 80/20 split was chosen because 80% of the data gives enough patients to train and tune the models with cross-validation, while 20% (1,022 patients, about 50 stroke cases) leaves a test set large enough to evaluate them. Because strokes are rare, a larger test set would leave too few stroke cases for training.
 
 ## Exploratory analysis
 
@@ -95,6 +99,8 @@ The differences between the two models in sensitivity, specificity and F1 are sm
 # Conclusion
 
 I built and compared two models for predicting stroke from patient characteristics in a highly imbalanced dataset (4.9% positive cases). With the classification threshold chosen by cross-validation on the training set, both logistic regression and random forest detected most stroke cases in the test set (sensitivity of 0.88 and 0.86), with an AUC of 0.869 and 0.829 respectively. The simpler logistic regression performed at least as well as the random forest, so it is the model I would prefer here because it is also easier to interpret.
+
+If validated on more data, a model like this could serve as a low-cost screening tool that uses routinely collected information (age, blood pressure, glucose and heart disease) to flag patients who should receive further examination.
 
 ## Limitations
 
